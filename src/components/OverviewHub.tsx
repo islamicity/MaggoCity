@@ -27,6 +27,7 @@ import {
 } from '../types/maggocity';
 import { SdgWasteForecastD3Card } from './SdgWasteForecastD3Card';
 import { DailySdg123MappingCard } from './DailySdg123MappingCard';
+import { CircularEconomySdgSection } from './CircularEconomySdgSection';
 
 export function OverviewHub({
   batches,
@@ -627,6 +628,14 @@ export function OverviewHub({
         pendingWasteKg={pendingWasteKg}
         totalBiomassKg={totalBiomassKg}
         streakDays={streakDays}
+      />
+
+      {/* Circular Economy & SDGs Blueprint Showcase with Attached Infographic */}
+      <CircularEconomySdgSection
+        batches={batches}
+        totalWasteManagedKg={totalWasteManagedKg}
+        totalBiomassKg={totalBiomassKg}
+        onNavigateTab={onNavigateTab}
       />
 
       {/* Predictive Analytics + Workflow Automation & SiklusKita Sync */}

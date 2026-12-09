@@ -17,6 +17,7 @@ import {
   FeedType,
   MaggotBatch,
 } from '../types/maggocity';
+import { FeedCorrelationD3Chart } from './FeedCorrelationD3Chart';
 
 const DEFAULT_FCR_BY_FEED: Record<FeedType, number> = {
   'Sayur & Buah': 0.21,
@@ -400,6 +401,9 @@ export function FeedLogHistory({
           </div>
         </form>
       </div>
+
+      {/* D3 Visual Feed Efficiency Comparison: Organic vs Market Waste (Monthly) */}
+      <FeedCorrelationD3Chart feedLogs={feedLogs} />
 
       {/* Historical Feed Log Table */}
       <div className="space-y-3">

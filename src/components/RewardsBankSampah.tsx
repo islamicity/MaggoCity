@@ -4,9 +4,11 @@ import {
   BANK_SAMPAH_PARTNERS,
   DigitalTransaction,
   LeaderboardEntry,
+  MaggotBatch,
   PaymentMethod,
   RewardRedemption,
 } from '../types/maggocity';
+import { CircularMarketplaceSection } from './CircularMarketplaceSection';
 
 const PAYMENT_METHODS: PaymentMethod[] = ['QRIS', 'GoPay', 'OVO', 'Dana', 'Virtual Account'];
 
@@ -18,6 +20,7 @@ const CATALOG_PRODUCTS = [
 ];
 
 export function RewardsBankSampah({
+  batches,
   userPoints,
   streakDays,
   leaderboard,
@@ -26,6 +29,7 @@ export function RewardsBankSampah({
   onRedeemReward,
   onPayDigital,
 }: {
+  batches: MaggotBatch[];
   userPoints: number;
   streakDays: number;
   leaderboard: LeaderboardEntry[];
@@ -106,6 +110,15 @@ export function RewardsBankSampah({
           {feedback}
         </div>
       )}
+
+      {/* Integrated Smart Circular Economy Maggot Marketplace */}
+      <CircularMarketplaceSection
+        batches={batches}
+        userPoints={userPoints}
+        transactions={transactions}
+        onPayDigital={onPayDigital}
+        onRedeemDiscount={onRedeemReward}
+      />
 
       {/* Bank Sampah Partner Exchange + Visual */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

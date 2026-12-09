@@ -1402,7 +1402,7 @@ function MainApp() {
                   : 'border-transparent hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Reward &amp; Bayar
+              Pasar &amp; Reward
             </button>
             <button
               type="button"
@@ -1570,6 +1570,7 @@ function MainApp() {
 
         {activeTab === 'rewards' && (
           <RewardsBankSampah
+            batches={batches}
             userPoints={userPoints}
             streakDays={streakDays}
             leaderboard={leaderboard}
@@ -1650,7 +1651,7 @@ function MainApp() {
           }`}
         >
           <Gift className="w-4 h-4 mb-0.5" />
-          Reward
+          Pasar
         </button>
         <button
           type="button"
