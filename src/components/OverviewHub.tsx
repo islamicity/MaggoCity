@@ -37,6 +37,7 @@ export function OverviewHub({
   totalWasteManagedKg,
   userPoints,
   streakDays,
+  userDisplayName = 'Mitra MaggoCity',
   onNavigateTab,
   onSyncSiklusKita,
   isSyncingSiklus,
@@ -48,6 +49,7 @@ export function OverviewHub({
   totalWasteManagedKg: number;
   userPoints: number;
   streakDays: number;
+  userDisplayName?: string;
   onNavigateTab: (tab: 'lifecycle' | 'dispatch' | 'rewards' | 'reports') => void;
   onSyncSiklusKita: () => Promise<void>;
   isSyncingSiklus: boolean;
@@ -633,8 +635,11 @@ export function OverviewHub({
       {/* Circular Economy & SDGs Blueprint Showcase with Attached Infographic */}
       <CircularEconomySdgSection
         batches={batches}
+        reports={reports}
+        feedLogs={feedLogs}
         totalWasteManagedKg={totalWasteManagedKg}
         totalBiomassKg={totalBiomassKg}
+        userDisplayName={userDisplayName}
         onNavigateTab={onNavigateTab}
       />
 

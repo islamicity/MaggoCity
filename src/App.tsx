@@ -21,13 +21,13 @@ import {
   Accessibility,
   BarChart3,
   Bell,
+  Bot,
   Bug,
   CloudUpload,
   Gift,
   LayoutDashboard,
   LogOut,
   MapPin,
-  MessageSquare,
   Moon,
   Sun,
 } from 'lucide-react';
@@ -75,8 +75,8 @@ import { ImpactMonthlyReport } from './components/ImpactMonthlyReport';
 import {
   AccessibilityModal,
   NotificationsDrawer,
-  SupportDrawer,
 } from './components/SupportAndA11y';
+import { SmartVirtualAssistant } from './components/SmartVirtualAssistant';
 
 type TabKey = 'overview' | 'lifecycle' | 'dispatch' | 'rewards' | 'reports';
 
@@ -1474,10 +1474,10 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 min-h-[36px]"
+              className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 min-h-[36px] font-medium"
             >
-              <MessageSquare className="w-3.5 h-3.5" />
-              Bantuan AI
+              <Bot className="w-3.5 h-3.5" />
+              MaggoAI Asisten
             </button>
 
             <button
@@ -1532,6 +1532,7 @@ function MainApp() {
             totalWasteManagedKg={totalWasteManagedKg}
             userPoints={userPoints}
             streakDays={streakDays}
+            userDisplayName={userDisplayName}
             onNavigateTab={(tab) => setActiveTab(tab)}
             onSyncSiklusKita={handleSyncSiklusKita}
             isSyncingSiklus={isSyncingSiklus}
@@ -1667,16 +1668,32 @@ function MainApp() {
         </button>
       </nav>
 
+      {/* Floating MaggoAI Virtual Assistant Trigger */}
+      <button
+        type="button"
+        onClick={() => setSupportOpen(true)}
+        aria-label="Buka MaggoAI Virtual Assistant"
+        className="fixed bottom-16 md:bottom-6 right-4 sm:right-6 z-40 px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-lg flex items-center gap-2 text-xs font-semibold transition-transform hover:scale-[1.02] no-print min-h-[44px]"
+      >
+        <Bot className="w-4 h-4" />
+        <span>Tanya MaggoAI</span>
+      </button>
+
       {/* Modals & Drawers */}
-      <SupportDrawer
+      <SmartVirtualAssistant
         open={supportOpen}
         onClose={() => setSupportOpen(false)}
-        userContext={{
-          segment: 'tamankuliner',
-          points: userPoints,
-          streakDays,
-          totalWasteKg: totalWasteManagedKg,
-        }}
+        activeTab={activeTab}
+        userName={userDisplayName}
+        userPoints={userPoints}
+        streakDays={streakDays}
+        totalWasteManagedKg={totalWasteManagedKg}
+        batches={batches}
+        iotIssues={iotIssues}
+        feedLogs={feedLogs}
+        reports={reports}
+        fleet={fleet}
+        onNavigateTab={(tab) => setActiveTab(tab)}
       />
 
       <NotificationsDrawer

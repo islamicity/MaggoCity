@@ -3,13 +3,15 @@ import {
   ArrowRight,
   CheckCircle2,
   Expand,
+  FileDown,
   Globe2,
   Leaf,
   Recycle,
   Sprout,
   X,
 } from 'lucide-react';
-import { MaggotBatch } from '../types/maggocity';
+import { FeedLog, MaggotBatch, WasteReport } from '../types/maggocity';
+import { generateCsrSdgAuditPdf } from '../utils/csrSdgPdfReport';
 
 interface CycleStep {
   step: number;
@@ -62,13 +64,19 @@ const SDG_BADGES = [
 
 export function CircularEconomySdgSection({
   batches,
+  reports = [],
+  feedLogs = [],
   totalWasteManagedKg,
   totalBiomassKg,
+  userDisplayName = 'Mitra MaggoCity',
   onNavigateTab,
 }: {
   batches: MaggotBatch[];
+  reports?: WasteReport[];
+  feedLogs?: FeedLog[];
   totalWasteManagedKg: number;
   totalBiomassKg: number;
+  userDisplayName?: string;
   onNavigateTab: (tab: 'lifecycle' | 'dispatch' | 'rewards' | 'reports') => void;
 }) {
   const [activeStep, setActiveStep] = useState<number>(1);
@@ -140,7 +148,7 @@ export function CircularEconomySdgSection({
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
           <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
             <span className="text-slate-500 dark:text-slate-400 block text-[10px]">
               Reduksi Limbah
@@ -159,6 +167,22 @@ export function CircularEconomySdgSection({
             </span>
             <strong className="text-sm text-sky-700 dark:text-sky-400">100%</strong>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              generateCsrSdgAuditPdf({
+                userDisplayName,
+                totalWasteManagedKg,
+                reports,
+                batches,
+                feedLogs,
+              })
+            }
+            className="px-3.5 py-2.5 text-xs font-sans font-semibold rounded-xl bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            Unduh PDF Audit SDGs &amp; CSR
+          </button>
         </div>
       </div>
 

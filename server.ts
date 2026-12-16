@@ -192,6 +192,158 @@ Jawab singkat, jelas, terstruktur, dan langsung membantu dalam Bahasa Indonesia 
     }
   });
 
+  // MaggoCity Smart Virtual Assistant (Interactions API + SSE Streaming + Operational Context)
+  app.post('/api/ai/assistant', async (req, res) => {
+    try {
+      const {
+        message,
+        history,
+        imageBase64,
+        imageMimeType,
+        operationalContext,
+      } = req.body as {
+        message?: string;
+        history?: Array<{ role: 'user' | 'model'; text: string }>;
+        imageBase64?: string;
+        imageMimeType?: string;
+        operationalContext?: {
+          activeTab?: string;
+          userName?: string;
+          points?: number;
+          streakDays?: number;
+          totalWasteKg?: number;
+          batches?: Array<{
+            batchCode: string;
+            stage: string;
+            hubName: string;
+            biomassKg: number;
+            feedInputKg: number;
+            tempC: number;
+            humidityPct: number;
+            ammoniaPpm: number;
+          }>;
+          iotIssuesOpen?: Array<{
+            batchCode: string;
+            issueType: string;
+            severity: string;
+            status: string;
+          }>;
+          fleetDelays?: Array<{
+            name: string;
+            delayMinutes: number;
+            delayReason?: string;
+            activeRouteStop: string;
+          }>;
+          pendingPickupsCount?: number;
+          avgFeedEfficiencyPct?: number;
+        };
+      };
+
+      const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+      if (!trimmedMessage && !imageBase64) {
+        res.status(400).json({ error: 'Pertanyaan atau gambar tidak boleh kosong.' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+
+      const systemInstruction = `Anda adalah MaggoAI, Virtual Assistant cerdas berdaya terbaik untuk platform MaggoCity (Kota Cerdas Berdaya Tanpa Sampah berbasis Ekonomi Sirkular & SDGs).
+Anda memiliki akses konteks operasional real-time berikut:
+${JSON.stringify(operationalContext ?? {}, null, 2)}
+
+Kemampuan utama Anda:
+1. Siklus BSF & IoT Biokonversi: Analisis kondisi chamber (suhu optimal 28–31°C, kelembaban optimal 65–75%), deteksi anomali sensor, dan rekomendasi penyesuaian fase Telur -> Baby Maggot (5-DOL) -> Larva Dewasa -> Prepupa -> Pupa -> Lalat BSF.
+2. Efisiensi Pakan & Logistik: Evaluasi FCR / konversi pakan organik vs limbah pasar (~18–25% konversi ke biomassa), penjadwalan rute kurir EV, dan mitigasi keterlambatan armada (Smart Reschedule).
+3. Pasar Terpadu & Bank Sampah: Rekomendasi komoditas (Fresh Maggot, Maggot Kering, Bibit Telur, Tepung Protein, Pupuk Kasgot), penukaran MaggoPoints (+15 pts/kg), dan strategi kontribusi SDGs 2, 8, 11, 12, 13, 15.
+4. Analisis Foto (jika pengguna melampirkan gambar): Nilai kelayakan pemilahan sampah organik atau kondisi media budidaya maggot secara praktis.
+
+Gaya jawaban:
+- Gunakan Bahasa Indonesia yang ringkas, cerdas, terstruktur dengan poin penting, dan langsung menyebut kode batch/armada/angka spesifik dari konteks jika relevan.
+- Akhiri dengan 1 langkah aksi konkret yang bisa langsung diambil pengguna di aplikasi.`;
+
+      const priorSteps = Array.isArray(history)
+        ? history
+            .slice(-10)
+            .filter((item) => item && typeof item.text === 'string' && item.text.trim().length > 0)
+            .map((item) =>
+              item.role === 'user'
+                ? {
+                    type: 'user_input' as const,
+                    content: [{ type: 'text' as const, text: item.text }],
+                  }
+                : {
+                    type: 'model_output' as const,
+                    content: [{ type: 'text' as const, text: item.text }],
+                  }
+            )
+        : [];
+
+      const currentContent: Array<
+        | { type: 'text'; text: string }
+        | { type: 'image'; mime_type: string; data: string }
+      > = [];
+
+      if (imageBase64 && imageMimeType) {
+        currentContent.push({
+          type: 'image',
+          mime_type: imageMimeType,
+          data: imageBase64,
+        });
+      }
+
+      currentContent.push({
+        type: 'text',
+        text: trimmedMessage || 'Tolong analisis gambar ini dalam konteks pengelolaan MaggoCity.',
+      });
+
+      const interactionInput = [
+        ...priorSteps,
+        {
+          type: 'user_input' as const,
+          content: currentContent,
+        },
+      ];
+
+      const stream = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        input: interactionInput,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        stream: true,
+        store: false,
+      });
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+
+      for await (const event of stream) {
+        if (
+          event.event_type === 'step.delta' &&
+          event.delta.type === 'text' &&
+          event.delta.text
+        ) {
+          res.write(`data: ${JSON.stringify({ delta: event.delta.text })}\n\n`);
+        }
+      }
+
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } catch (error) {
+      console.error('MaggoAI Assistant error:', error);
+      const message =
+        error instanceof Error ? error.message : 'Gagal menghubungi MaggoAI Assistant.';
+      if (!res.headersSent) {
+        res.status(500).json({ error: message });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
   // SiklusKita Operational Sync Endpoint
   app.post('/api/sikluskita/sync', (req, res) => {
     const { hubCode, totalWasteKg, activeBatchesCount, pendingPickupsCount } = req.body as {

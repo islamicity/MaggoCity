@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FileDown, Layers, Printer, Target } from 'lucide-react';
+import { Download, FileDown, Layers, MapPin, Printer, ShieldCheck, Target } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import {
   Bar,
@@ -17,6 +17,70 @@ import {
   MONTHLY_ENVIRONMENTAL_SERIES,
   WasteReport,
 } from '../types/maggocity';
+import { generateCsrSdgAuditPdf } from '../utils/csrSdgPdfReport';
+
+type HubRegionFilter = 'ALL' | 'Islamicity' | 'TamanKuliner' | 'Serpong';
+
+const HUB_REGIONS: Array<{
+  key: HubRegionFilter;
+  label: string;
+  subLabel: string;
+  householdShare: number;
+  culinaryShare: number;
+  wasteFactor: number;
+}> = [
+  {
+    key: 'ALL',
+    label: 'Semua Wilayah',
+    subLabel: 'Gabungan seluruh Hub BSF',
+    householdShare: 1,
+    culinaryShare: 1,
+    wasteFactor: 1,
+  },
+  {
+    key: 'Islamicity',
+    label: 'Islamicity',
+    subLabel: 'Hub Biokonversi & Klaster',
+    householdShare: 0.72,
+    culinaryShare: 0.22,
+    wasteFactor: 0.38,
+  },
+  {
+    key: 'TamanKuliner',
+    label: 'TamanKuliner',
+    subLabel: 'Sentra Organik & Kuliner',
+    householdShare: 0.14,
+    culinaryShare: 0.62,
+    wasteFactor: 0.46,
+  },
+  {
+    key: 'Serpong',
+    label: 'Serpong',
+    subLabel: 'Koridor Serpong & Insektarium',
+    householdShare: 0.14,
+    culinaryShare: 0.16,
+    wasteFactor: 0.16,
+  },
+];
+
+function matchRegionText(text: string, region: HubRegionFilter): boolean {
+  if (region === 'ALL') return true;
+  const lower = text.toLowerCase();
+  if (region === 'Islamicity') {
+    return (
+      (lower.includes('islamicity') || lower.includes('melati')) &&
+      !lower.includes('tamankuliner')
+    );
+  }
+  if (region === 'TamanKuliner') {
+    return lower.includes('tamankuliner') || lower.includes('kuliner') || lower.includes('kopi');
+  }
+  return (
+    lower.includes('serpong') ||
+    lower.includes('insektarium') ||
+    lower.includes('oviposisi')
+  );
+}
 
 export function ImpactMonthlyReport({
   reports,
@@ -31,27 +95,76 @@ export function ImpactMonthlyReport({
   totalWasteManagedKg: number;
   userDisplayName: string;
 }) {
-  const personalReportsKg = reports.reduce((acc, r) => acc + r.weightKg, 0);
-  const currentMonthTotalKg = Math.max(totalWasteManagedKg, personalReportsKg);
+  const [regionFilter, setRegionFilter] = useState<HubRegionFilter>('ALL');
+  const [sdgChartMetric, setSdgChartMetric] = useState<'maggot' | 'co2'>('maggot');
+  const [feedTrendView, setFeedTrendView] = useState<'monthly' | 'batches'>('monthly');
+  const [pdfFeedback, setPdfFeedback] = useState<string | null>(null);
+
+  const activeRegionConfig =
+    HUB_REGIONS.find((r) => r.key === regionFilter) ?? HUB_REGIONS[0];
+
+  const scopedBatches = useMemo(() => {
+    if (regionFilter === 'ALL') return batches;
+    return batches.filter((b) => matchRegionText(b.hubName, regionFilter));
+  }, [batches, regionFilter]);
+
+  const scopedReports = useMemo(() => {
+    if (regionFilter === 'ALL') return reports;
+    return reports.filter((r) => {
+      if (regionFilter === 'TamanKuliner' && r.sourceType === 'tamankuliner') return true;
+      return matchRegionText(`${r.reporterName} ${r.zoneAddress}`, regionFilter);
+    });
+  }, [reports, regionFilter]);
+
+  const scopedFeedLogs = useMemo(() => {
+    if (regionFilter === 'ALL') return feedLogs;
+    const batchCodes = new Set(scopedBatches.map((b) => b.batchCode));
+    return feedLogs.filter(
+      (log) => batchCodes.has(log.batchCode) || matchRegionText(log.hubName, regionFilter)
+    );
+  }, [feedLogs, scopedBatches, regionFilter]);
+
+  const scopedMonthlySeries = useMemo(() => {
+    return MONTHLY_ENVIRONMENTAL_SERIES.map((item) => {
+      const householdKg = Math.round(item.householdKg * activeRegionConfig.householdShare);
+      const culinaryKg = Math.round(item.culinaryKg * activeRegionConfig.culinaryShare);
+      const co2Kg = Math.round((householdKg + culinaryKg) * 1.9);
+      return {
+        month: item.month,
+        householdKg,
+        culinaryKg,
+        co2Kg,
+      };
+    });
+  }, [activeRegionConfig]);
+
+  const personalReportsKg = scopedReports.reduce((acc, r) => acc + r.weightKg, 0);
+  const scopedBaseWasteKg = Number(
+    (totalWasteManagedKg * activeRegionConfig.wasteFactor).toFixed(1)
+  );
+  const currentMonthTotalKg = Math.max(scopedBaseWasteKg, personalReportsKg);
   const co2PreventedKg = currentMonthTotalKg * 1.9;
   const proteinFeedProducedKg = currentMonthTotalKg * 0.19;
   const kasgotProducedKg = currentMonthTotalKg * 0.31;
-
-  const [sdgChartMetric, setSdgChartMetric] = useState<'maggot' | 'co2'>('maggot');
-  const [feedTrendView, setFeedTrendView] = useState<'monthly' | 'batches'>('monthly');
-  const currentLiveBiomassKg = batches.reduce((a, b) => a + b.biomassKg, 0);
+  const currentLiveBiomassKg = scopedBatches.reduce((a, b) => a + b.biomassKg, 0);
 
   const maggotVsSdgHistory = useMemo(() => {
-    const sdgMaggotTargets = [310, 345, 385, 445, 510, 580];
-    const sdgCo2Targets = [3000, 3400, 3900, 4500, 5200, 5950];
-    return MONTHLY_ENVIRONMENTAL_SERIES.map((item, idx) => {
+    const baseSdgMaggotTargets = [310, 345, 385, 445, 510, 580];
+    const baseSdgCo2Targets = [3000, 3400, 3900, 4500, 5200, 5950];
+    return scopedMonthlySeries.map((item, idx) => {
       const totalWaste = item.householdKg + item.culinaryKg;
-      const isLatest = idx === MONTHLY_ENVIRONMENTAL_SERIES.length - 1;
+      const isLatest = idx === scopedMonthlySeries.length - 1;
       const maggotProdKg = Math.round(
         totalWaste * 0.19 + (isLatest ? currentLiveBiomassKg * 0.08 : 0)
       );
-      const sdgMaggotTargetKg = sdgMaggotTargets[idx] ?? 550;
-      const sdgCo2TargetKg = sdgCo2Targets[idx] ?? 5500;
+      const sdgMaggotTargetKg = Math.max(
+        40,
+        Math.round((baseSdgMaggotTargets[idx] ?? 550) * activeRegionConfig.wasteFactor)
+      );
+      const sdgCo2TargetKg = Math.max(
+        350,
+        Math.round((baseSdgCo2Targets[idx] ?? 5500) * activeRegionConfig.wasteFactor)
+      );
       const attainmentPct = Math.round((maggotProdKg / sdgMaggotTargetKg) * 100);
       return {
         month: item.month,
@@ -62,7 +175,7 @@ export function ImpactMonthlyReport({
         attainmentPct,
       };
     });
-  }, [currentLiveBiomassKg]);
+  }, [scopedMonthlySeries, currentLiveBiomassKg, activeRegionConfig.wasteFactor]);
 
   const totalMaggotHistoryKg = maggotVsSdgHistory.reduce((acc, r) => acc + r.maggotProdKg, 0);
   const totalMaggotTargetKg = maggotVsSdgHistory.reduce((acc, r) => acc + r.sdgMaggotTargetKg, 0);
@@ -73,6 +186,10 @@ export function ImpactMonthlyReport({
   const sdgGoalsProgress = useMemo(() => {
     const totalCo2History = maggotVsSdgHistory.reduce((acc, r) => acc + r.co2PreventedKg, 0);
     const totalCo2Target = maggotVsSdgHistory.reduce((acc, r) => acc + r.sdgCo2TargetKg, 0);
+    const regionWasteTarget = Math.round(13500 * activeRegionConfig.wasteFactor);
+    const regionActualWaste = Math.round(
+      currentMonthTotalKg + 13175 * activeRegionConfig.wasteFactor
+    );
     return [
       {
         code: 'SDG 2',
@@ -84,9 +201,9 @@ export function ImpactMonthlyReport({
       {
         code: 'SDG 12',
         title: 'Konsumsi & Produksi Bertanggung Jawab',
-        actualLabel: `${(currentMonthTotalKg + 13175).toLocaleString('id-ID')} kg`,
-        targetLabel: '13.500 kg',
-        pct: Math.min(125, Math.round(((currentMonthTotalKg + 13175) / 13500) * 100)),
+        actualLabel: `${regionActualWaste.toLocaleString('id-ID')} kg`,
+        targetLabel: `${regionWasteTarget.toLocaleString('id-ID')} kg`,
+        pct: Math.min(125, Math.round((regionActualWaste / Math.max(1, regionWasteTarget)) * 100)),
       },
       {
         code: 'SDG 13',
@@ -96,14 +213,22 @@ export function ImpactMonthlyReport({
         pct: Math.round((totalCo2History / Math.max(1, totalCo2Target)) * 100),
       },
     ];
-  }, [maggotVsSdgHistory, totalMaggotHistoryKg, totalMaggotTargetKg, overallMaggotSdgPct, currentMonthTotalKg]);
+  }, [
+    maggotVsSdgHistory,
+    totalMaggotHistoryKg,
+    totalMaggotTargetKg,
+    overallMaggotSdgPct,
+    currentMonthTotalKg,
+    activeRegionConfig.wasteFactor,
+  ]);
 
   const maxMonthlyKg = Math.max(
-    ...MONTHLY_ENVIRONMENTAL_SERIES.map((m) => m.householdKg + m.culinaryKg)
+    1,
+    ...scopedMonthlySeries.map((m) => m.householdKg + m.culinaryKg)
   );
 
   const batchFeedDistribution = useMemo(() => {
-    const feedingBatches = batches.filter(
+    const feedingBatches = scopedBatches.filter(
       (b) =>
         b.feedInputKg > 0 ||
         b.stage === 'Telur' ||
@@ -114,7 +239,7 @@ export function ImpactMonthlyReport({
     const totalFeedAll = feedingBatches.reduce((sum, b) => sum + b.feedInputKg, 0);
 
     return feedingBatches.map((batch) => {
-      const batchLogs = feedLogs.filter(
+      const batchLogs = scopedFeedLogs.filter(
         (log) => log.batchId === batch.id || log.batchCode === batch.batchCode
       );
       const conversionPct =
@@ -161,10 +286,10 @@ export function ImpactMonthlyReport({
         logCount: batchLogs.length,
       };
     });
-  }, [batches, feedLogs]);
+  }, [scopedBatches, scopedFeedLogs]);
 
   const monthlyFeedTrendSeries = useMemo(() => {
-    const stageSums = batches.reduce(
+    const stageSums = scopedBatches.reduce(
       (acc, batch) => {
         if (batch.stage === 'Telur' || batch.stage === 'Baby Maggot') {
           acc.telurBaby += batch.feedInputKg;
@@ -192,19 +317,19 @@ export function ImpactMonthlyReport({
       batchFeedDistribution.length > 0
         ? batchFeedDistribution.reduce((s, b) => s + b.distributionEfficiencyPct, 0) /
           batchFeedDistribution.length
-        : 92.4;
+        : 91.5;
 
     const historicalUtilization = [0.78, 0.81, 0.84, 0.87, 0.9, 0.92];
     const historicalEfficiency = [83.4, 85.8, 87.9, 89.6, 91.5, Number(avgBatchEff.toFixed(1))];
 
-    return MONTHLY_ENVIRONMENTAL_SERIES.map((item, idx) => {
-      const isLatest = idx === MONTHLY_ENVIRONMENTAL_SERIES.length - 1;
+    return scopedMonthlySeries.map((item, idx) => {
+      const isLatest = idx === scopedMonthlySeries.length - 1;
       const organicWasteTotal = item.householdKg + item.culinaryKg;
 
       if (isLatest) {
         const currentFeedTotal = Math.max(
           Math.round(organicWasteTotal * (historicalUtilization[idx] ?? 0.92)),
-          Math.round(liveBatchTotal)
+          Math.round(stageSums.telurBaby + stageSums.larvaDewasa + stageSums.prepupa)
         );
         const telurBabyKg = Math.round(currentFeedTotal * liveTelurRatio);
         const larvaDewasaKg = Math.round(currentFeedTotal * liveLarvaRatio);
@@ -236,7 +361,7 @@ export function ImpactMonthlyReport({
         distributionEfficiencyPct: historicalEfficiency[idx] ?? 88.0,
       };
     });
-  }, [batches, batchFeedDistribution]);
+  }, [scopedBatches, scopedMonthlySeries, batchFeedDistribution]);
 
   const latestMonthFeed =
     monthlyFeedTrendSeries[monthlyFeedTrendSeries.length - 1] ?? {
@@ -256,34 +381,129 @@ export function ImpactMonthlyReport({
     )[0];
   }, [batchFeedDistribution]);
 
+  function escapeCsvCell(value: string | number): string {
+    const str = String(value ?? '');
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
   function downloadCsvReport() {
-    const rows = [
+    const exportedAt = new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+
+    const rows: Array<Array<string | number>> = [
+      ['MAGGOCITY - EKSPOR DATA LAPORAN BULANAN & ANALITIK SDGs'],
+      [
+        'Akun Pelapor',
+        userDisplayName,
+        'Wilayah Hub BSF',
+        activeRegionConfig.label,
+        'Tanggal Ekspor',
+        exportedAt,
+      ],
+      [
+        'Total Sampah Dikelola (kg)',
+        currentMonthTotalKg.toFixed(1),
+        'Reduksi CO2e (kg)',
+        co2PreventedKg.toFixed(1),
+        'Pakan Maggot (kg)',
+        proteinFeedProducedKg.toFixed(1),
+        'Pupuk Kasgot (kg)',
+        kasgotProducedKg.toFixed(1),
+      ],
+      [],
+      ['BAGIAN 1: TREN BULANAN LIMBAH, PAKAN, PRODUKSI MAGGOT & SDGs'],
       [
         'Bulan',
         'Rumah Tangga (kg)',
         'TamanKuliner (kg)',
-        'Produksi Maggot (kg)',
+        'Total Limbah (kg)',
+        'Pakan Terdistribusi (kg)',
+        'Efisiensi Distribusi Pakan (%)',
+        'Produksi Maggot Aktual (kg)',
         'Target SDG Maggot (kg)',
-        'Emisi CO2e Dicegah (kg)',
+        'Reduksi CO2e Aktual (kg)',
+        'Target SDG CO2e (kg)',
       ],
-      ...MONTHLY_ENVIRONMENTAL_SERIES.map((m, idx) => [
-        m.month,
-        String(m.householdKg),
-        String(m.culinaryKg),
-        String(maggotVsSdgHistory[idx]?.maggotProdKg ?? 0),
-        String(maggotVsSdgHistory[idx]?.sdgMaggotTargetKg ?? 0),
-        String(m.co2Kg),
+      ...scopedMonthlySeries.map((m, idx) => {
+        const totalWaste = m.householdKg + m.culinaryKg;
+        const feedRow = monthlyFeedTrendSeries[idx];
+        const sdgRow = maggotVsSdgHistory[idx];
+        return [
+          m.month,
+          m.householdKg,
+          m.culinaryKg,
+          totalWaste,
+          feedRow?.totalFeedKg ?? 0,
+          feedRow?.distributionEfficiencyPct ?? 0,
+          sdgRow?.maggotProdKg ?? 0,
+          sdgRow?.sdgMaggotTargetKg ?? 0,
+          m.co2Kg,
+          sdgRow?.sdgCo2TargetKg ?? 0,
+        ];
+      }),
+      [],
+      ['BAGIAN 2: EFISIENSI DISTRIBUSI PAKAN PER BATCH MAGGOT'],
+      [
+        'Kode Batch',
+        'Fase Siklus',
+        'Lokasi Hub',
+        'Pakan Tersalurkan (kg)',
+        'Biomassa (kg)',
+        'Konversi Pakan (%)',
+        'Efisiensi Distribusi (%)',
+        'Porsi Distribusi (%)',
+      ],
+      ...batchFeedDistribution.map((b) => [
+        b.batchCode,
+        b.stage,
+        b.hubName,
+        b.feedInputKg,
+        b.biomassKg,
+        b.conversionPct,
+        b.distributionEfficiencyPct,
+        b.distributionSharePct,
       ]),
-      ['Periode Aktif Personal', personalReportsKg.toFixed(1), '-', '-', '-', (personalReportsKg * 1.9).toFixed(1)],
+      [],
+      ['BAGIAN 3: RINCIAN SETORAN & PENJEMPUTAN TERKINI'],
+      ['Sumber Setoran', 'Kategori', 'Berat (kg)', 'Slot Jadwal', 'Status'],
+      ...scopedReports.map((r) => [
+        r.reporterName,
+        r.category,
+        r.weightKg.toFixed(1),
+        r.scheduledSlot,
+        r.status,
+      ]),
+      [],
+      ['BAGIAN 4: PROGRES PILAR SDGs'],
+      ['Pilar', 'Deskripsi Indikator', 'Realisasi', 'Target SDGs', 'Capaian (%)'],
+      ...sdgGoalsProgress.map((g) => [
+        g.code,
+        g.title,
+        g.actualLabel,
+        g.targetLabel,
+        `${g.pct}%`,
+      ]),
     ];
-    const csv = rows.map((r) => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+
+    const csvContent =
+      '\uFEFF' + rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
+    const safeSlug = userDisplayName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     link.href = url;
-    link.download = 'laporan-bulanan-maggocity.csv';
+    link.download = `data-laporan-bulanan-maggocity-${safeSlug || 'mitra'}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    setPdfFeedback(
+      `Data laporan bulanan (${rows.length} baris metrik, batch, dan SDGs) berhasil diekspor ke CSV siap olah spreadsheet.`
+    );
   }
 
   function downloadPdfReport() {
@@ -308,7 +528,11 @@ export function ImpactMonthlyReport({
     doc.setFontSize(10);
     doc.text('Laporan Bulanan Kontribusi Lingkungan & Biokonversi Sirkular (SDGs)', margin, 21);
     doc.setFontSize(8.5);
-    doc.text(`Akun: ${userDisplayName}  |  Tanggal Cetak: ${printedAt}`, margin, 28);
+    doc.text(
+      `Akun: ${userDisplayName}  |  Wilayah: ${activeRegionConfig.label}  |  Cetak: ${printedAt}`,
+      margin,
+      28
+    );
 
     // Executive KPI summary cards
     let y = 44;
@@ -372,7 +596,7 @@ export function ImpactMonthlyReport({
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
-    MONTHLY_ENVIRONMENTAL_SERIES.forEach((item, index) => {
+    scopedMonthlySeries.forEach((item, index) => {
       if (index % 2 === 1) {
         doc.setFillColor(248, 250, 252);
         doc.rect(margin, y, contentWidth, 7.5, 'F');
@@ -406,10 +630,10 @@ export function ImpactMonthlyReport({
     y += 8;
 
     doc.setFont('helvetica', 'normal');
-    const reportSlice = reports.slice(0, 6);
+    const reportSlice = scopedReports.slice(0, 6);
     if (reportSlice.length === 0) {
       doc.setTextColor(100, 116, 139);
-      doc.text('Belum ada laporan setoran tercatat pada periode ini.', margin + 2, y + 6);
+      doc.text('Belum ada laporan setoran tercatat pada wilayah ini.', margin + 2, y + 6);
       y += 10;
     } else {
       reportSlice.forEach((rep, index) => {
@@ -434,19 +658,19 @@ export function ImpactMonthlyReport({
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('Ringkasan Dampak SDGs & Kapasitas Biokonversi Hub BSF', margin, y);
+    doc.text(`Ringkasan Dampak SDGs & Kapasitas Hub (${activeRegionConfig.label})`, margin, y);
     y += 6;
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(51, 65, 85);
-    const totalBiomass = batches.reduce((a, b) => a + b.biomassKg, 0).toFixed(1);
+    const totalBiomass = scopedBatches.reduce((a, b) => a + b.biomassKg, 0).toFixed(1);
     const cumulativeCo2Tons = (
-      MONTHLY_ENVIRONMENTAL_SERIES.reduce((a, m) => a + m.co2Kg, 0) / 1000
+      scopedMonthlySeries.reduce((a, m) => a + m.co2Kg, 0) / 1000
     ).toFixed(2);
     const summaryLines = [
       `• SDG 2 (Pakan Protein Sirkular): ${totalBiomass} kg biomassa aktif · Capaian histori maggot ${overallMaggotSdgPct}% vs target SDGs.`,
-      `• SDG 11 (Pengangkutan Bersih EV): ${reports.length} titik jemput terintegrasi rute GPS tercepat.`,
+      `• SDG 11 (Pengangkutan Bersih EV): ${scopedReports.length} titik jemput terintegrasi rute GPS tercepat.`,
       '• SDG 12 (Zero Food Waste Hub): 94.2% limbah dapur rumah tangga & TamanKuliner berhasil diolah.',
       `• SDG 13 (Penanganan Perubahan Iklim): ${cumulativeCo2Tons} ton CO2e emisi metana berhasil dicegah.`,
     ];
@@ -468,44 +692,105 @@ export function ImpactMonthlyReport({
     doc.save(`laporan-bulanan-maggocity-${safeSlug || 'pengguna'}.pdf`);
   }
 
+  function handleDownloadCsrSdgPdf() {
+    const auditDocId = generateCsrSdgAuditPdf({
+      userDisplayName,
+      regionLabel: `Hub BSF ${activeRegionConfig.label}`,
+      totalWasteManagedKg: currentMonthTotalKg,
+      reports: scopedReports,
+      batches: scopedBatches,
+      feedLogs: scopedFeedLogs,
+    });
+    setPdfFeedback(
+      `Laporan PDF Audit SDGs & CSR (${auditDocId} · Wilayah ${activeRegionConfig.label}) berhasil diunduh.`
+    );
+  }
+
   return (
     <div className="space-y-8">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Laporan Bulanan &amp; Analitik Dampak Lingkungan (SDGs)
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Rekap otomatis untuk akun <strong>{userDisplayName}</strong> · Kontribusi nyata pengurangan metana dan produksi pakan sirkular
-          </p>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+              Laporan Bulanan &amp; Analitik Dampak Lingkungan (SDGs)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Rekap otomatis untuk akun <strong>{userDisplayName}</strong> · Kontribusi nyata pengurangan metana dan produksi pakan sirkular
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            <button
+              type="button"
+              onClick={downloadCsvReport}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Ekspor Data CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Cetak Laporan
+            </button>
+            <button
+              type="button"
+              onClick={downloadPdfReport}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-950/80 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              Unduh Ringkasan PDF
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCsrSdgPdf}
+              className="px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Unduh PDF Audit SDGs &amp; CSR
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 no-print">
-          <button
-            type="button"
-            onClick={downloadCsvReport}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Unduh CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Cetak Laporan
-          </button>
-          <button
-            type="button"
-            onClick={downloadPdfReport}
-            className="px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            Unduh Laporan
-          </button>
+        {/* Hub BSF Operational Region Filter Strip */}
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <MapPin className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <span className="font-semibold">Filter Wilayah Hub BSF:</span>
+            <span className="text-slate-500 dark:text-slate-400">
+              {scopedBatches.length} batch · {scopedReports.length} titik jemput
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {HUB_REGIONS.map((region) => {
+              const active = regionFilter === region.key;
+              return (
+                <button
+                  key={region.key}
+                  type="button"
+                  onClick={() => setRegionFilter(region.key)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-stone-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {region.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        {pdfFeedback && (
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 no-print">
+            {pdfFeedback}
+          </div>
+        )}
       </div>
 
       {/* Summary KPIs */}
@@ -576,8 +861,8 @@ export function ImpactMonthlyReport({
           </div>
 
           <div className="grid grid-cols-6 gap-3 items-end h-56 pt-6 border-t border-slate-200 dark:border-slate-800">
-            {MONTHLY_ENVIRONMENTAL_SERIES.map((item) => {
-              const total = item.householdKg + item.culinaryKg;
+            {scopedMonthlySeries.map((item) => {
+              const total = Math.max(1, item.householdKg + item.culinaryKg);
               const totalHeightPct = Math.round((total / maxMonthlyKg) * 100);
               const culinaryPct = Math.round((item.culinaryKg / total) * 100);
               const householdPct = 100 - culinaryPct;
@@ -604,20 +889,20 @@ export function ImpactMonthlyReport({
 
         <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Ringkasan Kinerja SDGs &amp; Batch Aktif
+            Ringkasan Kinerja SDGs &amp; Batch ({activeRegionConfig.label})
           </h3>
 
           <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
             <div className="py-3 flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-300">SDG 2 · Pakan Protein Sirkular</span>
               <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                {batches.reduce((a, b) => a + b.biomassKg, 0).toFixed(1)} kg biomassa
+                {scopedBatches.reduce((a, b) => a + b.biomassKg, 0).toFixed(1)} kg biomassa
               </span>
             </div>
             <div className="py-3 flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-300">SDG 11 · Pengangkutan Bersih EV</span>
               <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                {reports.length} titik terjadwal
+                {scopedReports.length} titik terjadwal
               </span>
             </div>
             <div className="py-3 flex items-center justify-between">
@@ -629,7 +914,7 @@ export function ImpactMonthlyReport({
             <div className="py-3 flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-300">SDG 13 · Emisi Metana Dicegah</span>
               <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
-                {(MONTHLY_ENVIRONMENTAL_SERIES.reduce((a, m) => a + m.co2Kg, 0) / 1000).toFixed(2)} ton CO₂e
+                {(scopedMonthlySeries.reduce((a, m) => a + m.co2Kg, 0) / 1000).toFixed(2)} ton CO₂e
               </span>
             </div>
           </div>
@@ -869,7 +1154,7 @@ export function ImpactMonthlyReport({
               {latestMonthFeed.distributionEfficiencyPct.toFixed(1)}%
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              {feedLogs.length} catatan pemberian pakan terhubung
+              {scopedFeedLogs.length} catatan pemberian pakan terhubung ({activeRegionConfig.label})
             </p>
           </div>
 
@@ -1096,38 +1381,47 @@ export function ImpactMonthlyReport({
               Rincian Distribusi Pakan ke Batch Maggot Aktif
             </p>
             <div className="space-y-2.5">
-              {batchFeedDistribution.map((batch) => (
-                <div
-                  key={batch.id}
-                  className="p-3 rounded-xl bg-stone-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                        {batch.batchCode}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 ml-1.5">
-                        · {batch.stage}
+              {batchFeedDistribution.length === 0 ? (
+                <div className="p-4 rounded-xl bg-stone-50 dark:bg-slate-800/60 border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
+                  Belum ada batch pakan aktif yang terdaftar di wilayah {activeRegionConfig.label}.
+                </div>
+              ) : (
+                batchFeedDistribution.map((batch) => (
+                  <div
+                    key={batch.id}
+                    className="p-3 rounded-xl bg-stone-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                          {batch.batchCode}
+                        </span>
+                        <span className="text-slate-500 dark:text-slate-400 ml-1.5">
+                          · {batch.stage}
+                        </span>
+                      </div>
+                      <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                        {batch.distributionEfficiencyPct}% efisien
                       </span>
                     </div>
-                    <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
-                      {batch.distributionEfficiencyPct}% efisien
-                    </span>
+                    <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{
+                          width: `${Math.min(100, Math.max(8, batch.distributionSharePct))}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span>
+                        Pakan: {batch.feedInputKg.toLocaleString('id-ID')} kg (
+                        {batch.distributionSharePct}%)
+                      </span>
+                      <span>Konversi: {batch.conversionPct}%</span>
+                    </div>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-emerald-600 transition-all"
-                      style={{ width: `${Math.min(100, Math.max(8, batch.distributionSharePct))}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    <span>
-                      Pakan: {batch.feedInputKg.toLocaleString('id-ID')} kg ({batch.distributionSharePct}%)
-                    </span>
-                    <span>Konversi: {batch.conversionPct}%</span>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
