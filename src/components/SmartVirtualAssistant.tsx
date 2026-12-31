@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Bot,
   ImagePlus,
   RotateCcw,
   Send,
   Sparkles,
   X,
 } from 'lucide-react';
+import { MAGGOCITY_MASCOT_SRC } from './MascotShowcaseCard';
 import {
   evaluateBatchEnvironment,
   FeedLog,
@@ -360,8 +360,12 @@ export function SmartVirtualAssistant({
         {/* Header */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
-              <Bot className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+              <img
+                src={MAGGOCITY_MASCOT_SRC}
+                alt="Maskot MaggoAI MaggoCity"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
@@ -440,24 +444,39 @@ export function SmartVirtualAssistant({
             return (
               <div key={m.id} className="space-y-1.5">
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                    m.role === 'user'
-                      ? 'ml-auto bg-emerald-700 text-white'
-                      : 'mr-auto bg-stone-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                  className={`flex items-end gap-2 ${
+                    m.role === 'user' ? 'justify-end' : 'justify-start'
                   }`}
                 >
-                  {m.hasImage && (
-                    <p className="text-[10px] uppercase tracking-wide opacity-80 mb-1">
-                      [Lampiran Gambar Analisis]
-                    </p>
+                  {m.role === 'model' && (
+                    <div className="w-6 h-6 rounded-lg bg-white border border-slate-200 p-0.5 shrink-0 overflow-hidden mb-0.5">
+                      <img
+                        src={MAGGOCITY_MASCOT_SRC}
+                        alt="MaggoAI"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
                   )}
-                  {m.text ? (
-                    renderFormattedText(m.text)
-                  ) : (
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Menganalisis data hub...
-                    </span>
-                  )}
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                      m.role === 'user'
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-stone-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                    }`}
+                  >
+                    {m.hasImage && (
+                      <p className="text-[10px] uppercase tracking-wide opacity-80 mb-1">
+                        [Lampiran Gambar Analisis]
+                      </p>
+                    )}
+                    {m.text ? (
+                      renderFormattedText(m.text)
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        Menganalisis data hub...
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {actionSuggestion && (

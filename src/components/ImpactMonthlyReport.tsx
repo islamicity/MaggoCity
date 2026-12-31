@@ -18,6 +18,7 @@ import {
   WasteReport,
 } from '../types/maggocity';
 import { generateCsrSdgAuditPdf } from '../utils/csrSdgPdfReport';
+import { MAGGOCITY_MASCOT_SRC } from './MascotShowcaseCard';
 
 type HubRegionFilter = 'ALL' | 'Islamicity' | 'TamanKuliner' | 'Serpong';
 
@@ -706,9 +707,65 @@ export function ImpactMonthlyReport({
     );
   }
 
+  function handlePrintReport() {
+    const previousTitle = document.title;
+    const regionSlug = activeRegionConfig.label.toLowerCase().replace(/\s+/g, '-');
+    document.title = `MaggoCity-Ringkasan-Dampak-${regionSlug}`;
+    setPdfFeedback(
+      `Menyiapkan cetak ramah printer untuk wilayah ${activeRegionConfig.label} tanpa elemen navigasi.`
+    );
+
+    const restoreTitle = () => {
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+
+    window.setTimeout(() => {
+      window.print();
+      window.setTimeout(restoreTitle, 1200);
+    }, 80);
+  }
+
+  const printedAtLabel = new Date().toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
   return (
-    <div className="space-y-8">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+    <div className="space-y-8 print-sheet">
+      {/* Print-Only Official Letterhead */}
+      <div className="hidden print-only border-b-2 border-emerald-700 pb-4 mb-2">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img
+              src={MAGGOCITY_MASCOT_SRC}
+              alt="MaggoCity"
+              className="w-12 h-12 object-contain border border-slate-200 rounded-xl p-1 bg-white"
+            />
+            <div>
+              <h1 className="text-lg font-bold text-slate-900 font-display">
+                MaggoCity — Ringkasan Dampak Bulanan &amp; SDGs
+              </h1>
+              <p className="text-xs text-slate-600 print-muted">
+                Laporan Ramah Printer · Cerdas Berdaya · Terhubung SiklusKita
+              </p>
+            </div>
+          </div>
+          <div className="text-right text-[11px] text-slate-600 print-muted">
+            <p className="font-semibold text-slate-900">
+              Wilayah Hub BSF: {activeRegionConfig.label}
+            </p>
+            <p>Akun: {userDisplayName}</p>
+            <p>Dicetak: {printedAtLabel} WIB</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 print-card print-avoid-break">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
@@ -730,11 +787,12 @@ export function ImpactMonthlyReport({
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handlePrintReport}
+              title="Cetak ringkasan dampak langsung tanpa menu navigasi"
               className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 min-h-[40px]"
             >
               <Printer className="w-3.5 h-3.5" />
-              Cetak Laporan
+              Cetak Ramah Printer
             </button>
             <button
               type="button"
@@ -793,9 +851,14 @@ export function ImpactMonthlyReport({
         )}
       </div>
 
+      {/* Print-Only Region Context Summary */}
+      <div className="hidden print-only text-xs text-slate-600 print-muted px-1">
+        Cakupan data tercetak: <strong>Hub BSF {activeRegionConfig.label}</strong> ({scopedBatches.length} batch aktif · {scopedReports.length} titik jemput · {scopedFeedLogs.length} catatan pakan).
+      </div>
+
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print-avoid-break">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 print-card">
           <p className="text-xs text-slate-500 dark:text-slate-400">Total Sampah Dikelola</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">
             {currentMonthTotalKg.toFixed(1)} kg
@@ -805,7 +868,7 @@ export function ImpactMonthlyReport({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 print-card">
           <p className="text-xs text-slate-500 dark:text-slate-400">Reduksi Emisi CO₂e</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">
             {co2PreventedKg.toFixed(1)} kg
@@ -815,7 +878,7 @@ export function ImpactMonthlyReport({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 print-card">
           <p className="text-xs text-slate-500 dark:text-slate-400">Pakan Maggot Dihasilkan</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">
             {proteinFeedProducedKg.toFixed(1)} kg
@@ -825,7 +888,7 @@ export function ImpactMonthlyReport({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 print-card">
           <p className="text-xs text-slate-500 dark:text-slate-400">Pupuk Kasgot Organik</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1">
             {kasgotProducedKg.toFixed(1)} kg
@@ -837,8 +900,8 @@ export function ImpactMonthlyReport({
       </div>
 
       {/* Monthly Trend Bar Chart + Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 print-avoid-break">
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 print-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -887,7 +950,7 @@ export function ImpactMonthlyReport({
           </div>
         </div>
 
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 print-card">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             Ringkasan Kinerja SDGs &amp; Batch ({activeRegionConfig.label})
           </h3>
@@ -922,7 +985,7 @@ export function ImpactMonthlyReport({
       </div>
 
       {/* Historical Maggot Production vs SDGs Target Comparison */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6 print-card print-avoid-break">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1090,7 +1153,7 @@ export function ImpactMonthlyReport({
       </section>
 
       {/* Monthly Organic Feed Usage Trend & Batch Distribution Efficiency */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6 print-card print-avoid-break">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -1426,6 +1489,18 @@ export function ImpactMonthlyReport({
           </div>
         </div>
       </section>
+
+      {/* Print-Only Footer */}
+      <div className="hidden print-only pt-4 border-t border-slate-300 text-[11px] text-slate-500 print-muted">
+        <div className="flex items-center justify-between gap-4">
+          <span>
+            Dokumen cetak resmi MaggoCity · Terintegrasi SiklusKita &amp; Standar Sirkular SDGs
+          </span>
+          <span>
+            Wilayah: Hub BSF {activeRegionConfig.label} · {printedAtLabel} WIB
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

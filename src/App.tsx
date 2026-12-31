@@ -21,7 +21,6 @@ import {
   Accessibility,
   BarChart3,
   Bell,
-  Bot,
   Bug,
   CloudUpload,
   Gift,
@@ -77,6 +76,7 @@ import {
   NotificationsDrawer,
 } from './components/SupportAndA11y';
 import { SmartVirtualAssistant } from './components/SmartVirtualAssistant';
+import { MAGGOCITY_MASCOT_SRC } from './components/MascotShowcaseCard';
 
 type TabKey = 'overview' | 'lifecycle' | 'dispatch' | 'rewards' | 'reports';
 
@@ -1326,7 +1326,7 @@ function MainApp() {
     <div className="min-h-screen bg-stone-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       {/* Google Maps Platform Demo Key Quota Banner */}
       {gmpQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm no-print">
           <span>
             Google Maps Platform quota reached. If you are the app owner, visit{' '}
             <a
@@ -1351,9 +1351,16 @@ function MainApp() {
               e.preventDefault();
               setActiveTab('overview');
             }}
-            className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 font-display"
+            className="inline-flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 font-display"
           >
-            MaggoCity
+            <span className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+              <img
+                src={MAGGOCITY_MASCOT_SRC}
+                alt="Maskot MaggoCity"
+                className="w-full h-full object-contain"
+              />
+            </span>
+            <span>MaggoCity</span>
           </a>
 
           <nav
@@ -1474,9 +1481,15 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
-              className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 min-h-[36px] font-medium"
+              className="px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 min-h-[36px] font-medium"
             >
-              <Bot className="w-3.5 h-3.5" />
+              <span className="w-5 h-5 rounded-md bg-white border border-emerald-200/80 p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+                <img
+                  src={MAGGOCITY_MASCOT_SRC}
+                  alt=""
+                  className="w-full h-full object-contain"
+                />
+              </span>
               MaggoAI Asisten
             </button>
 
@@ -1514,7 +1527,7 @@ function MainApp() {
       </div>
 
       {authError && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 no-print">
           <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
             {authError}
           </div>
@@ -1536,6 +1549,7 @@ function MainApp() {
             onNavigateTab={(tab) => setActiveTab(tab)}
             onSyncSiklusKita={handleSyncSiklusKita}
             isSyncingSiklus={isSyncingSiklus}
+            onOpenAssistant={() => setSupportOpen(true)}
           />
         )}
 
@@ -1595,8 +1609,17 @@ function MainApp() {
 
       {/* Quiet Footer */}
       <footer className="hidden md:block border-t border-slate-200 dark:border-slate-800 py-6 text-xs text-slate-500 dark:text-slate-400 no-print">
-        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-          <p>MaggoCity · Infrastruktur Ekonomi Sirkular Berbasis SDGs &amp; SiklusKita</p>
+        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={MAGGOCITY_MASCOT_SRC}
+                alt="Maskot MaggoCity"
+                className="w-full h-full object-contain"
+              />
+            </span>
+            <p>MaggoCity · Cerdas Berdaya · Infrastruktur Ekonomi Sirkular Berbasis SDGs &amp; SiklusKita</p>
+          </div>
           <p>Hub Biokonversi Islamicity · Layanan Rumah Tangga &amp; TamanKuliner</p>
         </div>
       </footer>
@@ -1673,9 +1696,15 @@ function MainApp() {
         type="button"
         onClick={() => setSupportOpen(true)}
         aria-label="Buka MaggoAI Virtual Assistant"
-        className="fixed bottom-16 md:bottom-6 right-4 sm:right-6 z-40 px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-lg flex items-center gap-2 text-xs font-semibold transition-transform hover:scale-[1.02] no-print min-h-[44px]"
+        className="fixed bottom-16 md:bottom-6 right-4 sm:right-6 z-40 pl-2 pr-4 py-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-lg flex items-center gap-2.5 text-xs font-semibold transition-transform hover:scale-[1.02] no-print min-h-[48px]"
       >
-        <Bot className="w-4 h-4" />
+        <span className="w-8 h-8 rounded-xl bg-white p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+          <img
+            src={MAGGOCITY_MASCOT_SRC}
+            alt="Maskot MaggoAI"
+            className="w-full h-full object-contain"
+          />
+        </span>
         <span>Tanya MaggoAI</span>
       </button>
 

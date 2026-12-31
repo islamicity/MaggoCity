@@ -28,6 +28,7 @@ import {
 import { SdgWasteForecastD3Card } from './SdgWasteForecastD3Card';
 import { DailySdg123MappingCard } from './DailySdg123MappingCard';
 import { CircularEconomySdgSection } from './CircularEconomySdgSection';
+import { MascotShowcaseCard } from './MascotShowcaseCard';
 
 export function OverviewHub({
   batches,
@@ -41,6 +42,7 @@ export function OverviewHub({
   onNavigateTab,
   onSyncSiklusKita,
   isSyncingSiklus,
+  onOpenAssistant,
 }: {
   batches: MaggotBatch[];
   reports: WasteReport[];
@@ -53,6 +55,7 @@ export function OverviewHub({
   onNavigateTab: (tab: 'lifecycle' | 'dispatch' | 'rewards' | 'reports') => void;
   onSyncSiklusKita: () => Promise<void>;
   isSyncingSiklus: boolean;
+  onOpenAssistant?: () => void;
 }) {
   const [prediction, setPrediction] = useState<PredictiveResult | null>(null);
   const [predicting, setPredicting] = useState(false);
@@ -345,6 +348,9 @@ export function OverviewHub({
           </p>
         </div>
       </section>
+
+      {/* Official MaggoCity Mascot Showcase */}
+      <MascotShowcaseCard onOpenAssistant={onOpenAssistant} />
 
       {/* Operational Status Card: Today's Organic Feed Distributed vs Daily Target */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
